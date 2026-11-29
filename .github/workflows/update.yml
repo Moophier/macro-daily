@@ -14,6 +14,8 @@ jobs:
         with: { python-version: "3.11" }
       - run: pip install yfinance akshare pandas requests
       - run: python scripts/fetch_data.py
+      - name: debug llm vars
+        run: echo "MODEL=[${{ vars.LLM_MODEL }}] BASE=[${{ vars.LLM_BASE_URL }}]"
       - run: python scripts/gen_summary.py
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY || secrets.ANTHROPIC_API_KEY }}

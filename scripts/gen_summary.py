@@ -34,13 +34,13 @@ prompt = ("你是宏观研究员。仅依据下列数据，写 3-4 条简洁的�
 if "anthropic" in BASE:
     r = requests.post(BASE + "/messages",
         headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": prompt}]}, timeout=60)
+        json={"model": MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
     r.raise_for_status()
     text = "".join(b.get("text", "") for b in r.json()["content"])
 else:
     r = requests.post(BASE + "/chat/completions",
         headers={"Authorization": f"Bearer {key}", "content-type": "application/json"},
-        json={"model": MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": prompt}]}, timeout=60)
+        json={"model": MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": prompt}]}, timeout=180)
     r.raise_for_status()
     text = r.json()["choices"][0]["message"]["content"]
 

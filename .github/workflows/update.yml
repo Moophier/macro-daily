@@ -14,15 +14,16 @@ jobs:
         with: { python-version: "3.11" }
       - run: pip install yfinance akshare pandas requests
       - run: python scripts/fetch_data.py
-      - name: debug llm vars
-        run: echo "MODEL=[${{ vars.LLM_MODEL }}] BASE=[${{ vars.LLM_BASE_URL }}]"
       - run: python scripts/gen_summary.py
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY || secrets.ANTHROPIC_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
-          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_MODEL: moonshotai/kimi-k3.1-pro
       - name: commit
         run: |
+          git config user.name "daily-bot"; git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "data: $(date -u +%F)" && git push)
           git config user.name "daily-bot"; git config user.email "bot@users.noreply.github.com"
           git add -A
           git diff --cached --quiet || (git commit -m "data: $(date -u +%F)" && git push)

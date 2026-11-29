@@ -7,7 +7,7 @@
                 例：https://api.deepseek.com/v1、https://api.moonshot.cn/v1、https://open.bigmodel.cn/api/paas/v4
   LLM_MODEL     可选，默认 claude-sonnet-5-5；例：deepseek-chat、kimi-k2-turbo-preview、glm-4.6
 """
-import os, json, re, pathlib, requests, sys
+import os, json, re, pathlib, requests, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import fetch_data as fd
 
@@ -32,25 +32,35 @@ for k, s in series.items():
 data_block = "\n".join(lines)
 
 
-def call_llm(prompt, max_tokens, timeout):
-    if "anthropic" in BASE:
-        r = requests.post(BASE + "/messages",
-            headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-            json={"model": MODEL, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}, timeout=timeout)
-        r.raise_for_status()
-        return "".join(b.get("text", "") for b in r.json()["content"])
-    r = requests.post(BASE + "/chat/completions",
-        headers={"Authorization": f"Bearer {key}", "content-type": "application/json"},
-        json={"model": MODEL, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}, timeout=timeout)
-    r.raise_for_status()
-    msg = r.json()["choices"][0]["message"]
-    return msg.get("content") or msg.get("reasoning_content") or ""
+def call_llm(prompt, max_tokens, timeout, tries=2):
+    """调用一次大模型；超时/连接失败时重试一次（Kimi 思考型模型偶尔生成很慢）。"""
+    last = None
+    for attempt in range(tries):
+        try:
+            if "anthropic" in BASE:
+                r = requests.post(BASE + "/messages",
+                    headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                    json={"model": MODEL, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}, timeout=timeout)
+                r.raise_for_status()
+                return "".join(b.get("text", "") for b in r.json()["content"])
+            r = requests.post(BASE + "/chat/completions",
+                headers={"Authorization": f"Bearer {key}", "content-type": "application/json"},
+                json={"model": MODEL, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}, timeout=timeout)
+            r.raise_for_status()
+            msg = r.json()["choices"][0]["message"]
+            return msg.get("content") or msg.get("reasoning_content") or ""
+        except requests.exceptions.RequestException as e:
+            last = e
+            print(f"[warn] LLM 调用失败（第 {attempt + 1}/{tries} 次）: {e}", file=sys.stderr)
+            if attempt + 1 < tries:
+                time.sleep(10)
+    raise last
 
 
 # 1) 行情自动速览（原有逻辑）
 prompt = ("你是宏观研究员。仅依据下列数据，写 3-4 条简洁的中文行情速览（每条一行，不加序号）。"
           "只描述数据事实与相对强弱，不要预测，不要编造新闻、政策或数据之外的原因。\n\n" + data_block)
-text = call_llm(prompt, 4000, 180)
+text = call_llm(prompt, 4000, 300)
 items = [x.strip("-•· ").strip() for x in text.splitlines() if x.strip()]
 
 # 2) 标题、要点与正文（新增；失败时保留旧值，不让整轮挂掉）

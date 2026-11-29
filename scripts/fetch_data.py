@@ -1,6 +1,6 @@
 """拉取行情 -> series.json，并合并 content.json 生成 data.js。
 单个标的失败时沿用 series.json 里的旧数据；全部失败则退出码 1（不覆盖线上）。"""
-import json, sys, pathlib, datetime as dt
+import json, re, sys, pathlib, datetime as dt
 import pandas as pd
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -33,7 +33,7 @@ def get_yf(code):
 
 def get_bonds():
     import akshare as ak
-    df = ak.bond_zh_us_rate(start_date="20230101")
+    df = ak.bond_zh_us_yield_em(start_date="20230101")
     df["日期"] = pd.to_datetime(df["日期"])
     df = df.set_index("日期")
     return df["中国国债收益率10年"], df["美国国债收益率10年"]
@@ -67,7 +67,15 @@ def build():
     series = json.loads((ROOT / "series.json").read_text("utf-8"))
     content = json.loads((ROOT / "content.json").read_text("utf-8"))
     bj = dt.datetime.utcnow() + dt.timedelta(hours=8)
-    content["meta"]["updated"] = bj.strftime("%Y-%m-%d %H:%M (北京时间)")
+    today = bj.strftime("%Y-%m-%d")
+    meta = content.setdefault("meta", {})
+    if meta.get("date") != today:
+        meta["date"] = today
+        m = re.search(r"(\d+)", str(meta.get("issue", "")))
+        if m:
+            meta["issue"] = "第 %d 期" % (int(m.group(1)) + 1)
+    meta["updated"] = bj.strftime("%Y-%m-%d %H:%M (北京时间)")
+    (ROOT / "content.json").write_text(json.dumps(content, ensure_ascii=False, indent=1), "utf-8")
     data = dict(content, series=series)
     (ROOT / "data.js").write_text("window.DATA=" + json.dumps(data, ensure_ascii=False) + ";", "utf-8")
     asof = max(s["dates"][-1] for s in series.values())
